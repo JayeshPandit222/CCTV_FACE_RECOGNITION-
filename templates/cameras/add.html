@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Add Camera{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Add New Camera</h1>
+    <p class="page-sub">Register a new IP or USB camera to the system</p>
+  </div>
+</div>
+
+<div class="card" style="max-width: 600px;">
+  <div class="card-body">
+    <form action="{{ url_for('cameras.add') }}" method="POST" class="settings-form">
+      
+      <div class="form-group">
+        <label>Camera ID</label>
+        <input type="text" name="camera_id" required placeholder="e.g. CAM_004" class="form-control">
+      </div>
+      
+      <div class="form-group">
+        <label>Display Name</label>
+        <input type="text" name="name" required placeholder="e.g. Lecture Hall B" class="form-control">
+      </div>
+
+      <div class="form-group">
+        <label>Location Details</label>
+        <input type="text" name="location" required placeholder="e.g. Front Door" class="form-control">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Building (Optional)</label>
+          <input type="text" name="building" placeholder="e.g. Block C" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Floor (Optional)</label>
+          <input type="text" name="floor" placeholder="e.g. 2nd" class="form-control">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Stream URL</label>
+        <input type="text" name="stream_url" placeholder="e.g. rtsp://user:pass@192.168.1.100:554/stream" class="form-control">
+        <small style="color: var(--text-dim); display: block; margin-top: 5px;">Leave empty to use local laptop webcam index 0, or put 1, 2 for other USB cameras.</small>
+      </div>
+
+      <div style="margin-top: 2rem;">
+        <button type="submit" class="btn btn-primary">Save Camera</button>
+        <a href="{{ url_for('cameras.list_cameras') }}" class="btn btn-outline" style="margin-left: 10px;">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Manage Cameras{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Manage Cameras</h1>
+    <p class="page-sub">Configure camera locations and stream URLs</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('cameras.add') }}" class="btn btn-primary">Add Camera</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Location</th>
+          <th>Status</th>
+          <th>Stream URL</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for cam in cameras %}
+        <tr>
+          <td><strong>{{ cam.camera_id }}</strong></td>
+          <td>{{ cam.name }}</td>
+          <td>{{ cam.location }} {% if cam.building %}({{ cam.building }}){% endif %}</td>
+          <td>
+            {% if cam.is_active %}
+              <span class="status-badge status-present">Active</span>
+            {% else %}
+              <span class="status-badge status-absent">Inactive</span>
+            {% endif %}
+          </td>
+          <td class="mono" style="font-size: 0.85rem; color: #666; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            {{ cam.stream_url or "0 (Local Webcam)" }}
+          </td>
+          <td>
+            <a href="{{ url_for('cameras.edit', camera_id=cam.camera_id) }}" class="btn btn-xs btn-outline" style="margin-right: 5px;">Edit</a>
+            <form action="{{ url_for('cameras.toggle', camera_id=cam.camera_id) }}" method="POST" style="display:inline;">
+              {% if cam.is_active %}
+                <button type="submit" class="btn btn-xs btn-outline" style="color:var(--err); border-color:var(--err)">Deactivate</button>
+              {% else %}
+                <button type="submit" class="btn btn-xs btn-outline" style="color:var(--accent); border-color:var(--accent)">Activate</button>
+              {% endif %}
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" style="text-align:center; padding:2rem; color:var(--text-dim)">
+            No cameras registered. Add one to get started.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

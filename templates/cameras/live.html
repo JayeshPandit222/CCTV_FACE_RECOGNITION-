@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Live Cameras{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Live Camera Feeds</h1>
+    <p class="page-sub">{{ cameras|length }} active camera(s)</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('cameras.list_cameras') }}" class="btn btn-outline">Manage Cameras</a>
+  </div>
+</div>
+
+{% if cameras %}
+<div class="camera-feeds-grid" id="feeds-grid">
+  {% for cam in cameras %}
+  <div class="feed-card">
+    <div class="feed-header" style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <span class="cam-dot"></span>
+        <strong>{{ cam.camera_id }}</strong> — {{ cam.name }}
+        <span class="feed-loc">{{ cam.location }}</span>
+      </div>
+      <div>
+        <button onclick="startCamera('{{ cam.camera_id }}')" class="btn btn-xs btn-outline" style="color:var(--success); border-color:var(--success)">Start</button>
+        <button onclick="stopCamera('{{ cam.camera_id }}')" class="btn btn-xs btn-outline" style="color:var(--danger); border-color:var(--danger); margin-left: 5px;">Stop</button>
+      </div>
+    </div>
+    <div class="feed-wrapper">
+      <img src="{{ url_for('cameras.stream', camera_id=cam.camera_id) }}"
+           alt="Live feed {{ cam.camera_id }}"
+           class="feed-img"
+           id="img-{{ cam.camera_id }}">
+    </div>
+    <div class="feed-footer">
+      <span>{{ cam.building or '' }} {% if cam.floor %}· {{ cam.floor }} floor{% endif %}</span>
+      <span id="det-{{ cam.camera_id }}" class="det-count">0 detected</span>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card" style="margin-top:1.5rem">
+  <div class="card-header"><h3>Live Recognition Events</h3></div>
+  <div id="live-events" class="live-feed-list">
+    <p class="empty-row">Waiting for recognition events …</p>
+  </div>
+</div>
+
+{% else %}
+<div class="card empty-state">
+  <div class="empty-icon">📷</div>
+  <h3>No Active Cameras</h3>
+  <p>Add and activate cameras to start live streaming.</p>
+  <a href="{{ url_for('cameras.add') }}" class="btn btn-primary">Add Camera</a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function startCamera(camId) {
+  fetch(`/cameras/api/start/${camId}`, { method: 'POST' })
+    .then(r => r.json())
+    .then(data => {
+      if (data.success) {
+        // Refresh the image source to bypass caching and start streaming
+        const img = document.getElementById('img-' + camId);
+        if (img) img.src = `/cameras/stream/${camId}?t=` + new Date().getTime();
+      }
+    });
+}
+
+function stopCamera(camId) {
+  fetch(`/cameras/api/stop/${camId}`, { method: 'POST' })
+    .then(r => r.json())
+    .then(data => {
+      if (data.success) {
+        const img = document.getElementById('img-' + camId);
+        // Gray 1x1 pixel base64 placeholder to prevent 404s
+        if (img) img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAMLCwgAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
+      }
+    });
+}
+
+function pollLiveFeed() {
+  fetch("/api/live-feed")
+    .then(r => r.json())
+    .then(data => {
+      const evDiv = document.getElementById("live-events");
+      const allEvents = [];
+
+      for (const [camId, results] of Object.entries(data)) {
+        const el = document.getElementById("det-" + camId);
+        if (el) el.textContent = results.length + " detected";
+        allEvents.push(...results.map(r => ({ ...r, camId })));
+      }
+
+      if (allEvents.length) {
+        evDiv.innerHTML = allEvents.slice(0,12).map(r => `
+          <div class="live-item">
+            <span class="live-cam">${r.camera_id}</span>
+            <span class="live-name">${r.full_name}</span>
+            <span class="live-roll mono">${r.rtu_roll_no}</span>
+            <span class="live-conf">${(r.confidence*100).toFixed(0)}%</span>
+            <span class="live-time">${r.timestamp.split("T")[1].split(".")[0]}</span>
+          </div>
+        `).join("");
+      }
+    });
+}
+
+setInterval(pollLiveFeed, 2000);
+pollLiveFeed();
+</script>
+{% endblock %}

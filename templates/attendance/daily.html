@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Attendance – {{ selected_date }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Daily Attendance</h1>
+    <p class="page-sub">{{ selected_date.strftime("%A, %d %B %Y") }}</p>
+  </div>
+  <a href="{{ url_for('attendance.export_csv', date=selected_date) }}" class="btn btn-outline">
+    ↓ Export CSV
+  </a>
+</div>
+
+<!-- Filters -->
+<div class="card filter-bar">
+  <form method="GET" class="filter-form">
+    <input type="date" name="date" value="{{ selected_date }}">
+    <select name="branch">
+      <option value="">All Branches</option>
+      {% for b in branches %}
+        <option value="{{ b }}" {% if b==branch %}selected{% endif %}>{{ b }}</option>
+      {% endfor %}
+    </select>
+    <select name="semester">
+      <option value="">All Semesters</option>
+      {% for i in range(1,9) %}
+        <option value="{{ i }}" {% if semester==i|string %}selected{% endif %}>Sem {{ i }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">Filter</button>
+  </form>
+</div>
+
+<!-- Summary -->
+<div class="stats-grid stats-sm">
+  <div class="stat-card"><div class="stat-num">{{ total }}</div><div class="stat-label">Total</div></div>
+  <div class="stat-card stat-present"><div class="stat-num">{{ present }}</div><div class="stat-label">Present</div></div>
+  <div class="stat-card stat-absent"><div class="stat-num">{{ absent }}</div><div class="stat-label">Absent</div></div>
+  <div class="stat-card">
+    <div class="stat-num">{{ ((present/total*100)|round(1)) if total else 0 }}%</div>
+    <div class="stat-label">Attendance Rate</div>
+  </div>
+</div>
+
+<!-- Campus Roaming & Bunking Alerts -->
+{% if bunking_rows %}
+<div class="card card-warning" style="margin-top: 1.5rem; border-left: 4px solid #ef4444; background: rgba(239, 68, 68, 0.03);">
+  <div class="card-header" style="display: flex; align-items: center; gap: 0.75rem; padding-bottom: 0.75rem;">
+    <span class="warning-pulse" style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background-color: #ef4444; box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); animation: pulse 1.5s infinite;"></span>
+    <h3 style="color: #ef4444; margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 0.5rem;">
+      🚨 Campus Roaming & Class Bunking Alerts
+    </h3>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr style="background: rgba(239, 68, 68, 0.05);">
+          <th>Roll No</th>
+          <th>Name</th>
+          <th>Class Missed</th>
+          <th>Schedule Slot</th>
+          <th>Last Seen Location</th>
+          <th>Time Last Seen</th>
+          <th>Campus Activity</th>
+          <th>Alert Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in bunking_rows %}
+        <tr>
+          <td class="mono badge-roll">{{ r.student.rtu_roll_no }}</td>
+          <td><strong>{{ r.student.full_name }}</strong></td>
+          <td style="color: #ef4444;"><strong>{{ r.subject }}</strong></td>
+          <td class="mono">{{ r.time }}</td>
+          <td>📍 {{ r.last_seen_camera }}</td>
+          <td class="mono">{{ r.last_seen_time }}</td>
+          <td>
+            <span class="status-badge" style="background: rgba(59, 130, 246, 0.1); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.2);">
+              {{ r.detections }} Detections
+            </span>
+          </td>
+          <td>
+            <span class="status-badge status-absent" style="background: #ef4444; color: #fff; animation: flash 2s infinite;">
+              BUNKING CLASS
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<style>
+@keyframes pulse {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+@keyframes flash {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.8; }
+}
+</style>
+{% endif %}
+
+<!-- Table -->
+<div class="card" style="margin-top: 1.5rem;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Roll No</th>
+          <th>Name</th>
+          <th>Branch</th>
+          <th>Status</th>
+          <th>First Seen</th>
+          <th>Last Seen</th>
+          <th>Camera</th>
+          <th>Detections</th>
+          <th>Override</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="row-{{ r.status }}">
+          <td>{{ loop.index }}</td>
+          <td class="mono badge-roll">{{ r.student.rtu_roll_no }}</td>
+          <td>{{ r.student.full_name }}</td>
+          <td>{{ r.student.branch }}</td>
+          <td>
+            <span class="status-badge status-{{ r.status }}">{{ r.status|upper }}</span>
+          </td>
+          <td class="mono">{{ r.first_seen or "—" }}</td>
+          <td class="mono">{{ r.last_seen  or "—" }}</td>
+          <td class="mono">{{ r.camera_id  or "—" }}</td>
+          <td>{{ r.detections }}</td>
+          <td>
+            <form method="POST" action="{{ url_for('attendance.manual_mark') }}" class="inline-form">
+              <input type="hidden" name="student_id" value="{{ r.student.id }}">
+              <input type="hidden" name="date"       value="{{ selected_date }}">
+              <select name="status" class="select-sm">
+                <option value="present" {% if r.status=='present' %}selected{% endif %}>Present</option>
+                <option value="late"    {% if r.status=='late'    %}selected{% endif %}>Late</option>
+                <option value="absent"  {% if r.status=='absent'  %}selected{% endif %}>Absent</option>
+              </select>
+              <button type="submit" class="btn btn-xs">Save</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Lecture Table -->
+<div class="card" style="margin-top: 2rem;">
+  <div class="card-header">
+    <h3>Subject / Lecture Attendance</h3>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Roll No</th>
+          <th>Name</th>
+          <th>Branch</th>
+          <th>Subject / Lab</th>
+          <th>Time Slot</th>
+          <th>Location</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in lecture_rows %}
+        <tr class="row-{{ r.status }}">
+          <td class="mono badge-roll">{{ r.student.rtu_roll_no }}</td>
+          <td>{{ r.student.full_name }}</td>
+          <td>{{ r.student.branch }}</td>
+          <td><strong>{{ r.subject }}</strong></td>
+          <td class="mono">{{ r.time }}</td>
+          <td>{{ r.camera }}</td>
+          <td>
+            <span class="status-badge status-{{ r.status }}">{{ r.status|upper }}</span>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" style="text-align:center; padding:2rem; color:var(--text-dim)">
+            No automated lecture logs found for this date. Check the Timetable to ensure lectures are scheduled.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

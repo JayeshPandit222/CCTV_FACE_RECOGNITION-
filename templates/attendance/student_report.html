@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Attendance Report - {{ student.full_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Student Attendance Report</h1>
+    <p class="page-sub">{{ student.full_name }} ({{ student.rtu_roll_no }}) · {{ student.branch }} Sem {{ student.semester }}</p>
+  </div>
+  <a href="{{ url_for('students.detail', student_id=student.id) }}" class="btn btn-outline">← Back to Profile</a>
+</div>
+
+<!-- Summary -->
+<div class="stats-grid stats-sm">
+  <div class="stat-card">
+    <div class="stat-num">{{ total }}</div>
+    <div class="stat-label">Total Working Days</div>
+  </div>
+  <div class="stat-card stat-present">
+    <div class="stat-num">{{ present }}</div>
+    <div class="stat-label">Days Present</div>
+  </div>
+  <div class="stat-card stat-absent">
+    <div class="stat-num">{{ absent }}</div>
+    <div class="stat-label">Days Absent</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num">{{ pct }}%</div>
+    <div class="stat-label">Overall Attendance</div>
+  </div>
+</div>
+
+<!-- Detailed Logs -->
+<div class="card mt-4">
+  <div class="card-header">
+    <h3>Attendance Timeline</h3>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Status</th>
+          <th>First Seen</th>
+          <th>Last Seen</th>
+          <th>Detections</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr class="row-{{ log.status }}">
+          <td class="mono">{{ log.date.strftime('%d %b %Y') }}</td>
+          <td>
+            <span class="status-badge status-{{ log.status }}">{{ log.status|upper }}</span>
+          </td>
+          <td class="mono">{{ log.first_seen.strftime('%H:%M:%S') if log.first_seen else "—" }}</td>
+          <td class="mono">{{ log.last_seen.strftime('%H:%M:%S') if log.last_seen else "—" }}</td>
+          <td>{{ log.detections_count }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-muted);">
+            No attendance records found.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Student Tracking{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Campus Tracking</h1>
+    <p class="page-sub">Search student movement timeline by RTU Roll No or name</p>
+  </div>
+</div>
+
+<!-- Search -->
+<div class="card filter-bar">
+  <form method="GET" class="filter-form">
+    <input type="text" name="q" value="{{ q }}"
+           placeholder="RTU Roll No or student name …" style="flex:2">
+    <input type="date" name="date" value="{{ selected_date }}">
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+</div>
+
+{% if student %}
+<!-- Student Card -->
+<div class="card student-summary-card">
+  {% if student.profile_image %}
+    <img src="{{ url_for('static', filename=student.profile_image) }}" class="avatar-md">
+  {% else %}
+    <div class="avatar-placeholder">{{ student.full_name[0] }}</div>
+  {% endif %}
+  <div class="summary-info">
+    <h2>{{ student.full_name }}</h2>
+    <p class="mono">{{ student.rtu_roll_no }} · {{ student.branch }} Sem {{ student.semester }}</p>
+    <p>{{ timeline|length }} detection event(s) on {{ selected_date.strftime("%d %b %Y") }}</p>
+  </div>
+  <div class="summary-links">
+    <a href="{{ url_for('attendance.student_report', student_id=student.id) }}" class="btn btn-outline">Attendance Report</a>
+  </div>
+</div>
+
+{% if timeline %}
+<!-- Timeline -->
+<div class="card">
+  <div class="card-header"><h3>Movement Timeline</h3></div>
+  <div class="timeline">
+    {% for event in timeline %}
+    <div class="timeline-item">
+      <div class="tl-time mono">{{ event.time }}</div>
+      <div class="tl-dot"></div>
+      <div class="tl-body">
+        <strong>{{ event.camera_name }}</strong>
+        <span class="tl-loc">{{ event.location }}{% if event.building %} · {{ event.building }}{% endif %}{% if event.floor %} · {{ event.floor }} floor{% endif %}</span>
+        <span class="tl-cam mono">{{ event.camera_id }}</span>
+        <span class="tl-conf">Confidence: {{ event.confidence }}</span>
+        {% if event.snapshot %}
+          <a href="{{ event.snapshot }}" target="_blank" class="tl-snap">View Snapshot</a>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Chart -->
+<div class="card">
+  <div class="card-header"><h3>Location Chart</h3></div>
+  <canvas id="timelineChart" height="100"></canvas>
+</div>
+
+{% else %}
+<div class="card empty-state">
+  <p>No movement detected for {{ student.full_name }} on {{ selected_date.strftime("%d %b %Y") }}.</p>
+</div>
+{% endif %}
+
+{% elif q %}
+<div class="card empty-state">
+  <div class="empty-icon">🔍</div>
+  <p>No student found matching "{{ q }}".</p>
+</div>
+{% endif %}
+
+<!-- Recent Campus Activity -->
+<div class="card">
+  <div class="card-header">
+    <h3>Campus Activity — {{ selected_date.strftime("%d %b %Y") }}</h3>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Time</th><th>Roll No</th><th>Name</th><th>Camera</th><th>Location</th><th>Conf.</th></tr>
+      </thead>
+      <tbody>
+        {% for m, s, c in recent %}
+        <tr>
+          <td class="mono">{{ m.timestamp.strftime("%H:%M:%S") }}</td>
+          <td class="mono badge-roll">{{ s.rtu_roll_no }}</td>
+          <td><a href="{{ url_for('tracking.search') }}?q={{ s.rtu_roll_no }}&date={{ selected_date }}">{{ s.full_name }}</a></td>
+          <td class="mono">{{ c.camera_id }}</td>
+          <td>{{ c.location }}</td>
+          <td>
+            {% if m.confidence %}
+              <span class="conf-badge {% if m.confidence >= 0.8 %}conf-high{% elif m.confidence >= 0.6 %}conf-mid{% else %}conf-low{% endif %}">
+                {{ "%.0f"|format(m.confidence * 100) }}%
+              </span>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty-row">No activity recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if timeline %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const events = {{ timeline | tojson }};
+const labels = events.map(e => e.time);
+const locs   = [...new Set(events.map(e => e.location))];
+const yData  = events.map(e => locs.indexOf(e.location));
+
+new Chart(document.getElementById("timelineChart"), {
+  type: "scatter",
+  data: {
+    datasets: [{
+      label: "Location",
+      data: labels.map((t, i) => ({ x: t, y: yData[i] })),
+      backgroundColor: "rgba(0,220,130,0.8)",
+      pointRadius: 8,
+    }],
+  },
+  options: {
+    responsive: true,
+    scales: {
+      x: { type: "category", labels, ticks: { color: "#aaa" }, grid: { color: "#333" } },
+      y: {
+        type: "category", labels: locs,
+        ticks: { color: "#aaa" }, grid: { color: "#333" },
+      },
+    },
+    plugins: { legend: { display: false } },
+  },
+});
+</script>
+{% endif %}
+{% endblock %}

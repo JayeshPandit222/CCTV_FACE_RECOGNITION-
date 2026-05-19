@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}{{ student.full_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ student.full_name }}</h1>
+    <p class="page-sub">{{ student.rtu_roll_no }} · {{ student.branch }} Sem {{ student.semester }}</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('students.edit', student_id=student.id) }}" class="btn btn-outline" style="margin-right: 5px;">Edit Details</a>
+    <a href="{{ url_for('tracking.search') }}?q={{ student.rtu_roll_no }}" class="btn btn-outline">Track</a>
+    <a href="{{ url_for('attendance.student_report', student_id=student.id) }}" class="btn btn-primary">Attendance</a>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <!-- Profile Card -->
+  <div class="card profile-card">
+    {% if student.profile_image %}
+      <img src="{{ url_for('static', filename=student.profile_image) }}" class="profile-photo" alt="Profile">
+    {% else %}
+      <div class="profile-photo-placeholder">{{ student.full_name[0] }}</div>
+    {% endif %}
+    <h3>{{ student.full_name }}</h3>
+    <p class="mono">{{ student.rtu_roll_no }}</p>
+    <div class="profile-meta">
+      <div class="meta-item"><span>Branch</span><strong>{{ student.branch }}</strong></div>
+      <div class="meta-item"><span>Semester</span><strong>{{ student.semester }}</strong></div>
+      <div class="meta-item"><span>Section</span><strong>{{ student.section }}</strong></div>
+      <div class="meta-item"><span>Email</span><strong>{{ student.email }}</strong></div>
+      {% if student.phone %}
+      <div class="meta-item"><span>Phone</span><strong>{{ student.phone }}</strong></div>
+      {% endif %}
+      <div class="meta-item"><span>Att. %</span>
+        <strong class="{% if student.attendance_percentage >= 75 %}pct-ok{% else %}pct-low{% endif %}">
+          {{ student.attendance_percentage }}%
+        </strong>
+      </div>
+      <div class="meta-item"><span>Face Samples</span><strong>{{ embeddings_count }}</strong></div>
+      <div class="meta-item"><span>Registered</span><strong>{{ student.registered_at.strftime("%d %b %Y") }}</strong></div>
+    </div>
+    <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+      <form action="{{ url_for('students.delete', student_id=student.id) }}" method="POST" onsubmit="return confirm('Are you absolutely sure you want to permanently remove this student? This will delete all their face data, logs, and attendance records and cannot be undone.');">
+        <button type="submit" class="btn btn-danger btn-full">⚠️ Remove Student</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Face Samples -->
+  <div class="card">
+    <div class="card-header"><h3>Add Face Samples</h3></div>
+    <p class="hint-text">Capture multiple angles (front, slight left/right, with/without glasses) for better recognition accuracy.</p>
+
+    <div class="webcam-box">
+      <video id="webcam-preview" autoplay playsinline></video>
+    </div>
+    <canvas id="webcam-canvas" class="hidden"></canvas>
+
+    <div class="webcam-controls">
+      <button class="btn btn-outline" id="btn-start-cam">Start Camera</button>
+      <button class="btn btn-primary hidden" id="btn-capture">📷 Capture &amp; Save</button>
+      <button class="btn btn-danger  hidden" id="btn-stop-cam">Stop</button>
+    </div>
+
+    <div id="capture-status" class="status-msg hidden"></div>
+    <div id="capture-gallery" class="capture-gallery"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let stream = null;
+const video  = document.getElementById("webcam-preview");
+const canvas = document.getElementById("webcam-canvas");
+
+// Guided steps for face capture
+const captureSteps = [
+  "📸 Step 1: Look straight at the camera (Front Face)",
+  "📸 Step 2: Turn your head slightly to the LEFT",
+  "📸 Step 3: Turn your head slightly to the RIGHT",
+  "📸 Step 4: Tilt your head slightly UP",
+  "✅ All recommended angles captured! You can add more if needed."
+];
+let currentStep = 0;
+
+document.getElementById("btn-start-cam").onclick = async () => {
+  stream = await navigator.mediaDevices.getUserMedia({ video: true });
+  video.srcObject = stream;
+  document.getElementById("btn-start-cam").classList.add("hidden");
+  document.getElementById("btn-capture").classList.remove("hidden");
+  document.getElementById("btn-stop-cam").classList.remove("hidden");
+  
+  const statusEl = document.getElementById("capture-status");
+  statusEl.textContent = captureSteps[0];
+  statusEl.className = "status-msg status-info";
+  statusEl.classList.remove("hidden");
+};
+
+document.getElementById("btn-stop-cam").onclick = () => {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  video.srcObject = null;
+  document.getElementById("btn-start-cam").classList.remove("hidden");
+  document.getElementById("btn-capture").classList.add("hidden");
+  document.getElementById("btn-stop-cam").classList.add("hidden");
+  document.getElementById("capture-status").classList.add("hidden");
+};
+
+document.getElementById("btn-capture").onclick = async () => {
+  canvas.width  = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d").drawImage(video, 0, 0);
+  const dataURL = canvas.toDataURL("image/jpeg", 0.9);
+
+  const statusEl = document.getElementById("capture-status");
+  statusEl.textContent = "Processing image...";
+  statusEl.className = "status-msg status-info";
+
+  try {
+    const resp = await fetch("/students/{{ student.id }}/add-face", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ image: dataURL }),
+    });
+    const data = await resp.json();
+    if (data.success) {
+      // Move to next step
+      currentStep++;
+      let nextMsg = currentStep < captureSteps.length ? captureSteps[currentStep] : captureSteps[captureSteps.length - 1];
+      
+      statusEl.innerHTML = `<strong>✓ Saved!</strong> <br><br> ${nextMsg}`;
+      statusEl.className = "status-msg status-ok";
+      
+      const img = document.createElement("img");
+      img.src = dataURL;
+      img.className = "capture-thumb";
+      document.getElementById("capture-gallery").appendChild(img);
+    } else {
+      statusEl.innerHTML = `<strong>✗ ${data.error || "Could not extract face."}</strong><br><br>Please try again: ${captureSteps[Math.min(currentStep, captureSteps.length-1)]}`;
+      statusEl.className = "status-msg status-err";
+    }
+  } catch (e) {
+    statusEl.textContent = "✗ Network error.";
+    statusEl.className = "status-msg status-err";
+  }
+};
+</script>
+{% endblock %}

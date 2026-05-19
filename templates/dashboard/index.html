@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-sub">{{ today_str }}</p>
+  </div>
+  <div class="header-actions">
+    <span class="live-badge">● LIVE</span>
+  </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="stats-grid">
+  <div class="stat-card stat-total">
+    <div class="stat-icon">👥</div>
+    <div class="stat-body">
+      <div class="stat-num" id="stat-total">{{ total_students }}</div>
+      <div class="stat-label">Total Students</div>
+    </div>
+  </div>
+  <div class="stat-card stat-present">
+    <div class="stat-icon">✓</div>
+    <div class="stat-body">
+      <div class="stat-num" id="stat-present">{{ present_today }}</div>
+      <div class="stat-label">Present Today</div>
+    </div>
+  </div>
+  <div class="stat-card stat-late">
+    <div class="stat-icon">⏱</div>
+    <div class="stat-body">
+      <div class="stat-num">{{ late_today }}</div>
+      <div class="stat-label">Late Entries</div>
+    </div>
+  </div>
+  <div class="stat-card stat-absent">
+    <div class="stat-icon">✗</div>
+    <div class="stat-body">
+      <div class="stat-num" id="stat-absent">{{ absent_today }}</div>
+      <div class="stat-label">Absent Today</div>
+    </div>
+  </div>
+  <div class="stat-card stat-movement">
+    <div class="stat-icon">📡</div>
+    <div class="stat-body">
+      <div class="stat-num">{{ total_movements }}</div>
+      <div class="stat-label">Camera Events</div>
+    </div>
+  </div>
+</div>
+
+<!-- Main Grid -->
+<div class="dashboard-grid">
+
+  <!-- Recent Movements -->
+  <div class="card">
+    <div class="card-header">
+      <h3>Recent Detections</h3>
+      <a href="{{ url_for('tracking.search') }}" class="btn btn-sm">View All</a>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Time</th><th>RTU Roll No</th><th>Name</th>
+            <th>Camera</th><th>Location</th><th>Conf.</th>
+          </tr>
+        </thead>
+        <tbody id="recent-tbody">
+          {% for m, s, c in recent_movements %}
+          <tr>
+            <td class="mono">{{ m.timestamp.strftime("%H:%M:%S") }}</td>
+            <td class="mono badge-roll">{{ s.rtu_roll_no }}</td>
+            <td>{{ s.full_name }}</td>
+            <td class="mono">{{ c.camera_id }}</td>
+            <td>{{ c.location }}</td>
+            <td>
+              {% if m.confidence %}
+                <span class="conf-badge {% if m.confidence >= 0.8 %}conf-high{% elif m.confidence >= 0.6 %}conf-mid{% else %}conf-low{% endif %}">
+                  {{ "%.0f"|format(m.confidence * 100) }}%
+                </span>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="empty-row">No detections yet today</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Right column -->
+  <div class="dashboard-right">
+
+    <!-- Weekly Chart -->
+    <div class="card">
+      <div class="card-header"><h3>Weekly Attendance</h3></div>
+      <canvas id="weeklyChart" height="160"></canvas>
+    </div>
+
+    <!-- Active Cameras -->
+    <div class="card">
+      <div class="card-header">
+        <h3>Active Cameras</h3>
+        <a href="{{ url_for('cameras.live') }}" class="btn btn-sm">Live Feed</a>
+      </div>
+      <ul class="camera-list">
+        {% for cam in active_cams %}
+        <li class="camera-item">
+          <span class="cam-dot"></span>
+          <span class="cam-name">{{ cam.name }}</span>
+          <span class="cam-id mono">{{ cam.camera_id }}</span>
+          <span class="cam-loc">{{ cam.location }}</span>
+        </li>
+        {% else %}
+        <li class="empty-row">No active cameras</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <!-- Live Recognition Feed -->
+    <div class="card">
+      <div class="card-header">
+        <h3>Live Recognition Feed</h3>
+        <span class="pulse-dot"></span>
+      </div>
+      <div id="live-feed" class="live-feed-list">
+        <p class="empty-row">Waiting for recognitions …</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+// ── Weekly Chart ──────────────────────────────────────────────────────────────
+const weekly = {{ weekly | tojson }};
+new Chart(document.getElementById("weeklyChart"), {
+  type: "bar",
+  data: {
+    labels: weekly.map(w => w.date),
+    datasets: [{
+      label: "Present",
+      data:  weekly.map(w => w.count),
+      backgroundColor: "rgba(0,220,130,0.7)",
+      borderRadius: 4,
+    }],
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { beginAtZero: true, ticks: { color: "#aaa" }, grid: { color: "#333" } },
+      x: { ticks: { color: "#aaa" }, grid: { display: false } },
+    },
+  },
+});
+
+// ── Live feed polling ─────────────────────────────────────────────────────────
+function pollLiveFeed() {
+  fetch("/api/live-feed")
+    .then(r => r.json())
+    .then(data => {
+      const div = document.getElementById("live-feed");
+      const all = Object.values(data).flat();
+      if (!all.length) return;
+      div.innerHTML = all.slice(0, 8).map(r => `
+        <div class="live-item">
+          <span class="live-cam">${r.camera_id}</span>
+          <span class="live-name">${r.full_name}</span>
+          <span class="live-roll mono">${r.rtu_roll_no}</span>
+          <span class="live-conf">${(r.confidence*100).toFixed(0)}%</span>
+          <span class="live-time">${r.timestamp.split("T")[1].split(".")[0]}</span>
+        </div>
+      `).join("");
+    })
+    .catch(() => {});
+}
+
+// ── Stats polling ─────────────────────────────────────────────────────────────
+function pollStats() {
+  fetch("/api/stats")
+    .then(r => r.json())
+    .then(d => {
+      document.getElementById("stat-total").textContent   = d.total;
+      document.getElementById("stat-present").textContent = d.present;
+      document.getElementById("stat-absent").textContent  = d.absent;
+    })
+    .catch(() => {});
+}
+
+setInterval(pollLiveFeed, 3000);
+setInterval(pollStats,    10000);
+pollLiveFeed();
+</script>
+{% endblock %}

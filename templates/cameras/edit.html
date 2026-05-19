@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Edit Camera {{ cam.camera_id }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Edit Camera {{ cam.camera_id }}</h1>
+    <p class="page-sub">Update registration details for this camera</p>
+  </div>
+</div>
+
+<div class="card" style="max-width: 600px;">
+  <div class="card-body">
+    <form action="{{ url_for('cameras.edit', camera_id=cam.camera_id) }}" method="POST" class="settings-form">
+      
+      <div class="form-group">
+        <label>Camera ID (Cannot be changed)</label>
+        <input type="text" value="{{ cam.camera_id }}" disabled class="form-control" style="opacity: 0.6; cursor: not-allowed;">
+      </div>
+      
+      <div class="form-group">
+        <label>Display Name</label>
+        <input type="text" name="name" value="{{ cam.name }}" required placeholder="e.g. Lecture Hall B" class="form-control">
+      </div>
+
+      <div class="form-group">
+        <label>Location Details</label>
+        <input type="text" name="location" value="{{ cam.location }}" required placeholder="e.g. Front Door" class="form-control">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Building (Optional)</label>
+          <input type="text" name="building" value="{{ cam.building or '' }}" placeholder="e.g. Block C" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Floor (Optional)</label>
+          <input type="text" name="floor" value="{{ cam.floor or '' }}" placeholder="e.g. 2nd" class="form-control">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Stream URL</label>
+        <input type="text" name="stream_url" value="{{ cam.stream_url or '' }}" placeholder="e.g. rtsp://user:pass@192.168.1.100:554/stream" class="form-control">
+        <small style="color: var(--text-dim); display: block; margin-top: 5px;">Leave empty or enter 0 to use local laptop webcam index 0, or enter 1, 2 for other USB cameras.</small>
+      </div>
+
+      <div style="margin-top: 2rem;">
+        <button type="submit" class="btn btn-primary">Update Camera</button>
+        <a href="{{ url_for('cameras.list_cameras') }}" class="btn btn-outline" style="margin-left: 10px;">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

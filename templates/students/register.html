@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Register Student{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Register Student</h1>
+    <p class="page-sub">Add a new student and capture their face for recognition</p>
+  </div>
+  <a href="{{ url_for('students.list_students') }}" class="btn btn-outline">← Back to List</a>
+</div>
+
+<div class="reg-grid">
+  <!-- Form -->
+  <div class="card">
+    <div class="card-header"><h3>Student Details</h3></div>
+    <form method="POST" enctype="multipart/form-data" id="reg-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label>RTU Roll Number *</label>
+          <input type="text" name="rtu_roll_no" placeholder="e.g. 21ECSCS001"
+                 pattern="[A-Za-z0-9]+" maxlength="20" required>
+        </div>
+        <div class="form-group">
+          <label>Full Name *</label>
+          <input type="text" name="full_name" placeholder="Student full name" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Email *</label>
+          <input type="email" name="email" placeholder="student@rtu.ac.in" required>
+        </div>
+        <div class="form-group">
+          <label>Phone</label>
+          <input type="tel" name="phone" placeholder="10-digit mobile">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Branch *</label>
+          <select name="branch" required>
+            <option value="">Select Branch</option>
+            <option value="CSE">Computer Science &amp; Engineering (CSE)</option>
+            <option value="AI&DS">Artificial Intelligence &amp; Data Science (AI &amp; DS)</option>
+            <option value="ECE">Electronics &amp; Communication Engineering (ECE)</option>
+            <option value="IT">Information Technology (IT)</option>
+            <option value="EE">Electrical Engineering (EE)</option>
+            <option value="ME">Mechanical Engineering (ME)</option>
+            <option value="CE">Civil Engineering (CE)</option>
+            <option value="CySec">Cyber Security Engineering</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Semester *</label>
+          <select name="semester" required>
+            {% for i in range(1, 9) %}
+            <option value="{{ i }}">Semester {{ i }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Section</label>
+          <select name="section">
+            <option value="A">A</option>
+            <option value="B">B</option>
+            <option value="C">C</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Profile Image -->
+      <div class="form-group">
+        <label>Profile Photo (for face registration)</label>
+        <div class="upload-area" id="upload-area">
+          <input type="file" name="profile_image" id="profile-img-input"
+                 accept="image/*" class="hidden-input">
+          <div id="upload-placeholder" onclick="document.getElementById('profile-img-input').click()">
+            <div class="upload-icon">📷</div>
+            <p>Click to upload or drag &amp; drop</p>
+            <small>JPG, PNG, WEBP — max 16 MB</small>
+          </div>
+          <img id="preview-img" class="preview-hidden" alt="Preview">
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" id="submit-btn">
+        Register Student →
+      </button>
+    </form>
+  </div>
+
+  <!-- Webcam Panel -->
+  <div class="card">
+    <div class="card-header"><h3>Webcam Capture</h3></div>
+    <p class="hint-text">After registering, you can add more face samples from webcam for better accuracy.</p>
+
+    <div class="webcam-box">
+      <video id="webcam-preview" autoplay playsinline></video>
+      <canvas id="webcam-canvas" class="hidden"></canvas>
+    </div>
+
+    <div class="webcam-controls">
+      <button class="btn btn-outline" id="btn-start-cam">Start Camera</button>
+      <button class="btn btn-primary hidden" id="btn-capture">Capture Face</button>
+      <button class="btn btn-danger hidden" id="btn-stop-cam">Stop</button>
+    </div>
+
+    <div id="capture-status" class="status-msg hidden"></div>
+
+    <!-- Captured thumbnails -->
+    <div id="capture-gallery" class="capture-gallery"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Image upload preview ───────────────────────────────────────────────────────
+document.getElementById("profile-img-input").addEventListener("change", function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    document.getElementById("preview-img").src = ev.target.result;
+    document.getElementById("preview-img").classList.remove("preview-hidden");
+    document.getElementById("upload-placeholder").style.display = "none";
+  };
+  reader.readAsDataURL(file);
+});
+
+// ── Webcam ────────────────────────────────────────────────────────────────────
+let stream = null;
+const video  = document.getElementById("webcam-preview");
+const canvas = document.getElementById("webcam-canvas");
+const ctx    = canvas.getContext("2d");
+
+document.getElementById("btn-start-cam").addEventListener("click", async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = stream;
+    document.getElementById("btn-start-cam").classList.add("hidden");
+    document.getElementById("btn-capture").classList.remove("hidden");
+    document.getElementById("btn-stop-cam").classList.remove("hidden");
+  } catch (e) {
+    alert("Cannot access camera: " + e.message);
+  }
+});
+
+document.getElementById("btn-stop-cam").addEventListener("click", () => {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  video.srcObject = null;
+  document.getElementById("btn-start-cam").classList.remove("hidden");
+  document.getElementById("btn-capture").classList.add("hidden");
+  document.getElementById("btn-stop-cam").classList.add("hidden");
+});
+
+document.getElementById("btn-capture").addEventListener("click", () => {
+  // For new student: use captured image as profile photo
+  canvas.width  = video.videoWidth;
+  canvas.height = video.videoHeight;
+  ctx.drawImage(video, 0, 0);
+
+  const dataURL = canvas.toDataURL("image/jpeg", 0.9);
+
+  // Convert to File and set on the file input
+  canvas.toBlob(blob => {
+    const file = new File([blob], "webcam_capture.jpg", { type: "image/jpeg" });
+    const dt   = new DataTransfer();
+    dt.items.add(file);
+    document.getElementById("profile-img-input").files = dt.files;
+
+    // Show preview
+    document.getElementById("preview-img").src = dataURL;
+    document.getElementById("preview-img").classList.remove("preview-hidden");
+    document.getElementById("upload-placeholder").style.display = "none";
+
+    // Add thumbnail to gallery
+    const thumb = document.createElement("img");
+    thumb.src   = dataURL;
+    thumb.className = "capture-thumb";
+    document.getElementById("capture-gallery").appendChild(thumb);
+  }, "image/jpeg", 0.9);
+});
+</script>
+{% endblock %}

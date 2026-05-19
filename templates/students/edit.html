@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Edit Student Details{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Edit Student Details</h1>
+    <p class="page-sub">Update profile details for {{ student.full_name }}</p>
+  </div>
+  <a href="{{ url_for('students.detail', student_id=student.id) }}" class="btn btn-outline">← Back to Profile</a>
+</div>
+
+<div class="reg-grid" style="grid-template-columns: 1fr; max-width: 800px; margin: 0 auto;">
+  <!-- Form -->
+  <div class="card">
+    <div class="card-header"><h3>Student Details</h3></div>
+    <form method="POST" enctype="multipart/form-data" id="reg-form" style="padding: 1.5rem;">
+      <div class="form-row">
+        <div class="form-group">
+          <label>RTU Roll Number *</label>
+          <input type="text" name="rtu_roll_no" value="{{ student.rtu_roll_no }}" placeholder="e.g. 21ECSCS001"
+                 pattern="[A-Za-z0-9]+" maxlength="20" required>
+        </div>
+        <div class="form-group">
+          <label>Full Name *</label>
+          <input type="text" name="full_name" value="{{ student.full_name }}" placeholder="Student full name" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Email *</label>
+          <input type="email" name="email" value="{{ student.email }}" placeholder="student@rtu.ac.in" required>
+        </div>
+        <div class="form-group">
+          <label>Phone</label>
+          <input type="tel" name="phone" value="{{ student.phone or '' }}" placeholder="10-digit mobile">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Branch *</label>
+          <select name="branch" required>
+            <option value="">Select Branch</option>
+            <option value="CSE" {% if student.branch == 'CSE' %}selected{% endif %}>Computer Science &amp; Engineering (CSE)</option>
+            <option value="AI&DS" {% if student.branch == 'AI&DS' %}selected{% endif %}>Artificial Intelligence &amp; Data Science (AI &amp; DS)</option>
+            <option value="ECE" {% if student.branch == 'ECE' %}selected{% endif %}>Electronics &amp; Communication Engineering (ECE)</option>
+            <option value="IT" {% if student.branch == 'IT' %}selected{% endif %}>Information Technology (IT)</option>
+            <option value="EE" {% if student.branch == 'EE' %}selected{% endif %}>Electrical Engineering (EE)</option>
+            <option value="ME" {% if student.branch == 'ME' %}selected{% endif %}>Mechanical Engineering (ME)</option>
+            <option value="CE" {% if student.branch == 'CE' %}selected{% endif %}>Civil Engineering (CE)</option>
+            <option value="CySec" {% if student.branch == 'CySec' %}selected{% endif %}>Cyber Security Engineering</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Semester *</label>
+          <select name="semester" required>
+            {% for i in range(1, 9) %}
+            <option value="{{ i }}" {% if student.semester == i %}selected{% endif %}>Semester {{ i }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Section</label>
+          <select name="section">
+            <option value="A" {% if student.section == 'A' %}selected{% endif %}>A</option>
+            <option value="B" {% if student.section == 'B' %}selected{% endif %}>B</option>
+            <option value="C" {% if student.section == 'C' %}selected{% endif %}>C</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Profile Image -->
+      <div class="form-group">
+        <label>Profile Photo (Leave empty to keep current photo)</label>
+        <div class="upload-area" id="upload-area">
+          <input type="file" name="profile_image" id="profile-img-input"
+                 accept="image/*" class="hidden-input">
+          
+          {% if student.profile_image %}
+          <div id="upload-placeholder" onclick="document.getElementById('profile-img-input').click()" style="display:none;">
+            <div class="upload-icon">📷</div>
+            <p>Click to upload or drag &amp; drop</p>
+            <small>JPG, PNG, WEBP — max 16 MB</small>
+          </div>
+          <img id="preview-img" src="{{ url_for('static', filename=student.profile_image) }}" alt="Preview" style="max-height: 200px; display: block; border-radius: 8px; margin: 0 auto; cursor: pointer;" onclick="document.getElementById('profile-img-input').click()">
+          {% else %}
+          <div id="upload-placeholder" onclick="document.getElementById('profile-img-input').click()">
+            <div class="upload-icon">📷</div>
+            <p>Click to upload or drag &amp; drop</p>
+            <small>JPG, PNG, WEBP — max 16 MB</small>
+          </div>
+          <img id="preview-img" class="preview-hidden" alt="Preview">
+          {% endif %}
+        </div>
+      </div>
+
+      <div style="margin-top: 2rem;">
+        <button type="submit" class="btn btn-primary" id="submit-btn">
+          Save Details
+        </button>
+        <a href="{{ url_for('students.detail', student_id=student.id) }}" class="btn btn-outline" style="margin-left: 10px;">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("profile-img-input").addEventListener("change", function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const preview = document.getElementById("preview-img");
+    preview.src = ev.target.result;
+    preview.style.display = "block";
+    preview.style.maxHeight = "200px";
+    preview.style.borderRadius = "8px";
+    preview.style.margin = "0 auto";
+    preview.style.cursor = "pointer";
+    const placeholder = document.getElementById("upload-placeholder");
+    if (placeholder) placeholder.style.display = "none";
+  };
+  reader.readAsDataURL(file);
+});
+</script>
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Students{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Students</h1>
+    <p class="page-sub">{{ students|length }} registered students</p>
+  </div>
+  <a href="{{ url_for('students.register') }}" class="btn btn-primary">+ Register Student</a>
+</div>
+
+<!-- Filters -->
+<div class="card filter-bar">
+  <form method="GET" class="filter-form">
+    <input type="text"   name="q"        value="{{ q }}"       placeholder="Search by name or roll no …">
+    <select name="branch">
+      <option value="">All Branches</option>
+      {% for b in branches %}
+        <option value="{{ b }}" {% if b == branch %}selected{% endif %}>{{ b }}</option>
+      {% endfor %}
+    </select>
+    <select name="semester">
+      <option value="">All Semesters</option>
+      {% for i in range(1, 9) %}
+        <option value="{{ i }}" {% if sem == i|string %}selected{% endif %}>Sem {{ i }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">Search</button>
+    <a href="{{ url_for('students.list_students') }}" class="btn btn-outline">Reset</a>
+  </form>
+</div>
+
+<!-- Table -->
+<div class="card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Roll No</th>
+          <th>Name</th>
+          <th>Branch</th>
+          <th>Sem / Sec</th>
+          <th>Face Data</th>
+          <th>Att. %</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in students %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td class="mono badge-roll">{{ s.rtu_roll_no }}</td>
+          <td>
+            {% if s.profile_image %}
+              <img src="{{ url_for('static', filename=s.profile_image) }}"
+                   class="avatar-sm" alt="">
+            {% endif %}
+            {{ s.full_name }}
+          </td>
+          <td>{{ s.branch }}</td>
+          <td>{{ s.semester }} / {{ s.section }}</td>
+          <td>
+            {% set ec = s.face_embeddings|length %}
+            <span class="badge {% if ec > 0 %}badge-green{% else %}badge-red{% endif %}">
+              {{ ec }} sample{% if ec != 1 %}s{% endif %}
+            </span>
+          </td>
+          <td>
+            <span class="att-pct {% if s.attendance_percentage >= 75 %}pct-ok{% else %}pct-low{% endif %}">
+              {{ s.attendance_percentage }}%
+            </span>
+          </td>
+          <td class="action-cell">
+            <a href="{{ url_for('students.detail', student_id=s.id) }}"         class="btn btn-sm">View</a>
+            <a href="{{ url_for('attendance.student_report', student_id=s.id) }}" class="btn btn-sm">Att.</a>
+            <a href="{{ url_for('tracking.search') }}?q={{ s.rtu_roll_no }}"    class="btn btn-sm">Track</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="empty-row">No students found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

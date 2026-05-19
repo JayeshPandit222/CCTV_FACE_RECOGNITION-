@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Smart Attendance System{% endblock %} — RTU</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  <script>
+    (function() {
+      const savedTheme = localStorage.getItem('theme');
+      if (savedTheme === 'light') {
+        document.documentElement.classList.add('light-mode');
+      }
+    })();
+  </script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+{% if current_user.is_authenticated %}
+<nav class="navbar">
+  <div class="nav-brand">
+    <span class="brand-icon">◈</span>
+    <span class="brand-text">RTU <strong>SMART</strong> ATTENDANCE</span>
+  </div>
+  <ul class="nav-links">
+    <li><a href="{{ url_for('dashboard.index') }}"      class="{% if request.blueprint=='dashboard' %}active{% endif %}">Dashboard</a></li>
+    <li><a href="{{ url_for('students.list_students') }}" class="{% if request.blueprint=='students' %}active{% endif %}">Students</a></li>
+    <li><a href="{{ url_for('timetable.list_schedule') }}" class="{% if request.blueprint=='timetable' %}active{% endif %}">Timetable</a></li>
+    <li><a href="{{ url_for('cameras.live') }}"          class="{% if request.blueprint=='cameras' %}active{% endif %}">Live Cameras</a></li>
+    <li><a href="{{ url_for('attendance.daily_report') }}" class="{% if request.blueprint=='attendance' %}active{% endif %}">Attendance</a></li>
+    <li><a href="{{ url_for('tracking.search') }}"       class="{% if request.blueprint=='tracking' %}active{% endif %}">Tracking</a></li>
+  </ul>
+  <div class="nav-user">
+    <button id="theme-toggle" class="btn-theme-toggle" title="Toggle Light/Dark Mode" style="background: none; border: 1px solid var(--border); color: var(--text-dim); padding: .25rem .6rem; border-radius: var(--radius); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: .9rem; transition: color .2s, border-color .2s;">
+      <span id="theme-toggle-icon">☀</span>
+    </button>
+    <span class="user-badge">{{ current_user.full_name.split()[0] }}</span>
+    <a href="{{ url_for('auth.logout') }}" class="btn-logout">Logout</a>
+  </div>
+</nav>
+{% endif %}
+
+<main class="main-content">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-container">
+        {% for cat, msg in messages %}
+          <div class="alert alert-{{ cat }}">{{ msg }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</main>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

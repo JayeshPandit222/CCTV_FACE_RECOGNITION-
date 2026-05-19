@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Timetable Management{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Class & Lab Timetable</h1>
+    <p class="page-sub">Manage subject schedules to track automatic lecture attendance.</p>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom: 2rem;">
+  <div class="card-header">
+    <h3>Add New Class/Lab</h3>
+  </div>
+  <div class="card-body">
+    <form action="{{ url_for('timetable.add') }}" method="POST" class="settings-form">
+      
+      <div class="form-group">
+        <label>Subject Name</label>
+        <input type="text" name="subject_name" required placeholder="e.g. Data Structures Lab" class="form-control">
+      </div>
+      
+      <div class="form-row">
+        <div class="form-group">
+          <label>Branch</label>
+          <input type="text" name="branch" required placeholder="e.g. CSE" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Semester</label>
+          <input type="number" name="semester" min="1" max="8" required placeholder="e.g. 5" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Section</label>
+          <input type="text" name="section" value="A" required class="form-control">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Day of Week</label>
+          <select name="day_of_week" required class="form-control">
+            <option value="0">Monday</option>
+            <option value="1">Tuesday</option>
+            <option value="2">Wednesday</option>
+            <option value="3">Thursday</option>
+            <option value="4">Friday</option>
+            <option value="5">Saturday</option>
+            <option value="6">Sunday</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Start Time</label>
+          <input type="time" name="start_time" required class="form-control">
+        </div>
+        <div class="form-group">
+          <label>End Time</label>
+          <input type="time" name="end_time" required class="form-control">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Camera / Room Location</label>
+        <select name="camera_id" required class="form-control">
+          {% for cam in cameras %}
+          <option value="{{ cam.camera_id }}">{{ cam.name }} ({{ cam.location }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Add to Schedule</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3>Active Schedule</h3>
+  </div>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Subject</th>
+        <th>Target Students</th>
+        <th>Day</th>
+        <th>Time</th>
+        <th>Location</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in schedule %}
+      <tr>
+        <td><strong>{{ s.subject_name }}</strong></td>
+        <td>{{ s.branch }} - Sem {{ s.semester }} ({{ s.section }})</td>
+        <td>{{ days[s.day_of_week] }}</td>
+        <td>{{ s.start_time.strftime('%H:%M') }} - {{ s.end_time.strftime('%H:%M') }}</td>
+        <td>{{ s.camera.name }}</td>
+        <td>
+          <a href="{{ url_for('timetable.edit', tt_id=s.id) }}" class="btn btn-outline" style="margin-right: 5px;">Edit</a>
+          <form action="{{ url_for('timetable.delete', tt_id=s.id) }}" method="POST" style="display:inline;">
+            <button type="submit" class="btn btn-outline" style="color:var(--err); border-color:var(--err)">Remove</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="6" style="text-align:center; padding:2rem; color:var(--text-dim)">
+          No timetable entries found. Add a class above to begin tracking per-lecture attendance.
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

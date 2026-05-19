@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Edit Schedule{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Edit Class/Lab Schedule</h1>
+    <p class="page-sub">Update details for subject: {{ tt.subject_name }}</p>
+  </div>
+  <a href="{{ url_for('timetable.list_schedule') }}" class="btn btn-outline">← Back to Timetable</a>
+</div>
+
+<div class="card" style="max-width: 600px; margin: 0 auto;">
+  <div class="card-header">
+    <h3>Edit Details</h3>
+  </div>
+  <div class="card-body" style="padding: 1.5rem;">
+    <form action="{{ url_for('timetable.edit', tt_id=tt.id) }}" method="POST" class="settings-form">
+      
+      <div class="form-group">
+        <label>Subject Name</label>
+        <input type="text" name="subject_name" value="{{ tt.subject_name }}" required placeholder="e.g. Data Structures Lab" class="form-control">
+      </div>
+      
+      <div class="form-row">
+        <div class="form-group">
+          <label>Branch</label>
+          <input type="text" name="branch" value="{{ tt.branch }}" required placeholder="e.g. CSE" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Semester</label>
+          <input type="number" name="semester" value="{{ tt.semester }}" min="1" max="8" required placeholder="e.g. 5" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Section</label>
+          <input type="text" name="section" value="{{ tt.section }}" required class="form-control">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Day of Week</label>
+          <select name="day_of_week" required class="form-control">
+            <option value="0" {% if tt.day_of_week == 0 %}selected{% endif %}>Monday</option>
+            <option value="1" {% if tt.day_of_week == 1 %}selected{% endif %}>Tuesday</option>
+            <option value="2" {% if tt.day_of_week == 2 %}selected{% endif %}>Wednesday</option>
+            <option value="3" {% if tt.day_of_week == 3 %}selected{% endif %}>Thursday</option>
+            <option value="4" {% if tt.day_of_week == 4 %}selected{% endif %}>Friday</option>
+            <option value="5" {% if tt.day_of_week == 5 %}selected{% endif %}>Saturday</option>
+            <option value="6" {% if tt.day_of_week == 6 %}selected{% endif %}>Sunday</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Start Time</label>
+          <input type="time" name="start_time" value="{{ tt.start_time.strftime('%H:%M') }}" required class="form-control">
+        </div>
+        <div class="form-group">
+          <label>End Time</label>
+          <input type="time" name="end_time" value="{{ tt.end_time.strftime('%H:%M') }}" required class="form-control">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Camera / Room Location</label>
+        <select name="camera_id" required class="form-control">
+          {% for cam in cameras %}
+          <option value="{{ cam.camera_id }}" {% if tt.camera_id == cam.camera_id %}selected{% endif %}>{{ cam.name }} ({{ cam.location }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div style="margin-top: 2rem;">
+        <button type="submit" class="btn btn-primary">Update Schedule</button>
+        <a href="{{ url_for('timetable.list_schedule') }}" class="btn btn-outline" style="margin-left: 10px;">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
