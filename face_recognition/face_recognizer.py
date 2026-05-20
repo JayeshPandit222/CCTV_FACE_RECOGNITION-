@@ -43,7 +43,7 @@ class FaceRecognizer:
                   Recommended: VGG-Face ≈ 0.40, Facenet ≈ 0.40, ArcFace ≈ 0.68
     """
 
-    DEFAULT_THRESHOLD: float = 0.59
+    DEFAULT_THRESHOLD: float = 0.47
     MODEL_NAME:        str   = "SFace"
 
     def __init__(

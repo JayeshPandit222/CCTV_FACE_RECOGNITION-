@@ -55,7 +55,7 @@
           </td>
           <td class="mono">{{ log.first_seen.strftime('%H:%M:%S') if log.first_seen else "—" }}</td>
           <td class="mono">{{ log.last_seen.strftime('%H:%M:%S') if log.last_seen else "—" }}</td>
-          <td>{{ log.detections_count }}</td>
+          <td>{{ log.total_detections }}</td>
         </tr>
         {% else %}
         <tr>

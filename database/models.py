@@ -71,8 +71,9 @@ class Student(db.Model):
         total = AttendanceLog.query.filter_by(student_id=self.id).count()
         if total == 0:
             return 0.0
-        present = AttendanceLog.query.filter_by(
-            student_id=self.id, status="present"
+        present = AttendanceLog.query.filter(
+            AttendanceLog.student_id == self.id,
+            AttendanceLog.status.in_(["present", "late"])
         ).count()
         return round((present / total) * 100, 2)
 

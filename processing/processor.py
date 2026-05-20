@@ -203,11 +203,11 @@ class AttendanceProcessor:
                 f"on {camera_id} conf={result.confidence:.2%}"
             )
 
-        # Expire old UI results (older than 3 seconds)
+        # Expire old UI results (older than 7 seconds)
         with self._lock:
             if camera_id in self.latest_results and isinstance(self.latest_results[camera_id], dict):
                 now_t = time.time()
-                to_delete = [sid for sid, data in self.latest_results[camera_id].items() if now_t - data["_ts"] > 3.0]
+                to_delete = [sid for sid, data in self.latest_results[camera_id].items() if now_t - data["_ts"] > 7.0]
                 for sid in to_delete:
                     del self.latest_results[camera_id][sid]
 

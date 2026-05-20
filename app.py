@@ -20,7 +20,7 @@ from face_recognition.face_detector import FaceDetector
 from face_recognition.face_recognizer import FaceRecognizer
 from processing.processor import AttendanceProcessor
 
-face_detector = FaceDetector(mode="retinaface")
+face_detector = FaceDetector(mode="ssd")
 face_recognizer = FaceRecognizer()
 processor = None
 
