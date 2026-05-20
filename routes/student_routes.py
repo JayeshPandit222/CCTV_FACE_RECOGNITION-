@@ -105,6 +105,14 @@ def register():
             abs_img_path = os.path.join(current_app.root_path, "static", profile_image_path)
             _generate_embedding(student, abs_img_path)
 
+        # Rebuild face recognizer active cache instantly so they are recognized by camera immediately
+        try:
+            from app import face_recognizer
+            face_recognizer.load_embeddings_from_db(current_app._get_current_object())
+            print(f"[Register] Successfully reloaded face_recognizer cache after registering {rtu_roll_no}.")
+        except Exception as e:
+            print(f"[Register] Cache refresh failed: {e}")
+
         flash(f"Student {full_name} ({rtu_roll_no}) registered successfully!", "success")
         return redirect(url_for("students.detail", student_id=student.id))
 
@@ -220,6 +228,15 @@ def add_face(student_id):
     if not ok:
         return jsonify({"success": False,
                         "error": "No face detected. Please ensure good lighting, face the camera directly, and try again."}), 400
+
+    # Rebuild face recognizer active cache instantly so they are recognized by camera immediately
+    try:
+        from app import face_recognizer
+        from flask import current_app
+        face_recognizer.load_embeddings_from_db(current_app._get_current_object())
+        print(f"[Webcam Add] Successfully reloaded face_recognizer cache after adding face for {student.rtu_roll_no}.")
+    except Exception as e:
+        print(f"[Webcam Add] Cache refresh failed: {e}")
 
     count = FaceEmbedding.query.filter_by(student_id=student_id).count()
     return jsonify({"success": True,
