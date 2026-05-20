@@ -84,6 +84,21 @@ def toggle(camera_id):
     return redirect(url_for("cameras.list_cameras"))
 
 
+@camera_bp.route("/<camera_id>/delete", methods=["POST"])
+@login_required
+def delete(camera_id):
+    cam = CameraLocation.query.filter_by(camera_id=camera_id).first_or_404()
+    try:
+        from app import camera_manager
+        camera_manager.stop_camera(camera_id)
+    except Exception:
+        pass
+    db.session.delete(cam)
+    db.session.commit()
+    flash(f"Camera {camera_id} has been permanently deleted.", "success")
+    return redirect(url_for("cameras.list_cameras"))
+
+
 # ── Live feed ─────────────────────────────────────────────────────────────────
 
 @camera_bp.route("/live")
