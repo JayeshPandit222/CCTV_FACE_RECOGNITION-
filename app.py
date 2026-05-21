@@ -20,7 +20,7 @@ from face_recognition.face_detector import FaceDetector
 from face_recognition.face_recognizer import FaceRecognizer
 from processing.processor import AttendanceProcessor
 
-face_detector = FaceDetector(mode="ssd")
+face_detector = FaceDetector(mode="mtcnn")
 face_recognizer = FaceRecognizer()
 processor = None
 
@@ -42,13 +42,7 @@ def create_app():
 
     # ── Config ────────────────────────────────────────────────────────────────
     app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-key-change-me")
-    app.config["SQLALCHEMY_DATABASE_URI"] = (
-        f"mysql+pymysql://{os.getenv('DB_USER', 'root')}:"
-        f"{os.getenv('DB_PASSWORD', 'password')}@"
-        f"{os.getenv('DB_HOST', 'localhost')}:"
-        f"{os.getenv('DB_PORT', '3306')}/"
-        f"{os.getenv('DB_NAME', 'smart_attendance_db')}"
-    )
+    app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL", "sqlite:///smart_attendance.db")
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.config["UPLOAD_FOLDER"] = os.path.join("static", "images", "students")
     app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB
@@ -90,16 +84,19 @@ def create_app():
             app=app,
             camera_manager=camera_manager,
             face_detector=face_detector,
-            face_recognizer=face_recognizer
+            face_recognizer=face_recognizer,
+            confidence_thresh=0.50
         )
         
         # Start all active IP cameras, but skip local webcams (0) to save battery/privacy
         with app.app_context():
             from database.models import CameraLocation
-            for cam in CameraLocation.query.filter_by(is_active=True).all():
-                src = cam.stream_url if cam.stream_url else "0"
-                if src != "0":
-                    camera_manager.start_camera(cam.camera_id, src)
+            cameras = CameraLocation.query.filter_by(is_active=True).all()
+            for cam in cameras:
+                # Skip local webcams to save resources, unless user explicitly configures them
+                if cam.stream_url and cam.stream_url.strip() not in ["0", "1"]:
+                    # Request 720p resolution to capture distant faces clearly
+                    camera_manager.start_camera(cam.camera_id, cam.stream_url, width=1280, height=720)
 
         # Prevent starting twice if running with Werkzeug reloader
         if os.environ.get("WERKZEUG_RUN_MAIN") == "true" or not app.debug:
@@ -139,4 +136,11 @@ def _seed_defaults():
 
 if __name__ == "__main__":
     app = create_app()
-    app.run(host="0.0.0.0", port=5000, debug=True, threaded=True)
+    try:
+        app.run(host="0.0.0.0", port=5000, debug=True, threaded=True, ssl_context='adhoc')
+    except ImportError:
+        print("\n[WARNING] 'pyOpenSSL' is not installed. Falling back to HTTP.")
+        print("Camera access will NOT work over IP addresses (e.g. 192.168.x.x) without HTTPS.")
+        print("To fix this, run: pip install pyOpenSSL")
+        print("Or access the app via http://localhost:5000/\n")
+        app.run(host="0.0.0.0", port=5000, debug=True, threaded=True)

@@ -23,3 +23,10 @@ apscheduler==3.10.4
 flask-cors==5.0.0
 requests==2.32.3
 tqdm==4.67.1
+
+insightface
+onnxruntime
+qdrant-client
+filterpy
+scipy
+lapx

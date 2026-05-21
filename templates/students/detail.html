@@ -65,6 +65,18 @@
 
     <div id="capture-status" class="status-msg hidden"></div>
     <div id="capture-gallery" class="capture-gallery"></div>
+    
+    <hr style="margin: 2rem 0; border: none; border-top: 1px solid var(--border);">
+    
+    <div class="upload-section">
+      <h4>Or Upload Image Files</h4>
+      <p class="hint-text">Select one or more photos of the student from your device.</p>
+      <form id="upload-face-form" enctype="multipart/form-data">
+        <input type="file" id="face-upload" accept="image/*" multiple class="form-control" style="margin-bottom: 1rem;">
+        <button type="button" class="btn btn-secondary" id="btn-upload">📤 Upload Images</button>
+      </form>
+      <div id="upload-status" class="status-msg hidden" style="margin-top: 1rem;"></div>
+    </div>
   </div>
 </div>
 {% endblock %}
@@ -86,16 +98,22 @@ const captureSteps = [
 let currentStep = 0;
 
 document.getElementById("btn-start-cam").onclick = async () => {
-  stream = await navigator.mediaDevices.getUserMedia({ video: true });
-  video.srcObject = stream;
-  document.getElementById("btn-start-cam").classList.add("hidden");
-  document.getElementById("btn-capture").classList.remove("hidden");
-  document.getElementById("btn-stop-cam").classList.remove("hidden");
-  
   const statusEl = document.getElementById("capture-status");
-  statusEl.textContent = captureSteps[0];
-  statusEl.className = "status-msg status-info";
-  statusEl.classList.remove("hidden");
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = stream;
+    document.getElementById("btn-start-cam").classList.add("hidden");
+    document.getElementById("btn-capture").classList.remove("hidden");
+    document.getElementById("btn-stop-cam").classList.remove("hidden");
+    
+    statusEl.textContent = captureSteps[0];
+    statusEl.className = "status-msg status-info";
+    statusEl.classList.remove("hidden");
+  } catch (err) {
+    statusEl.textContent = "Camera error: " + err.message + ". Please ensure camera permissions are granted and you are using HTTPS or localhost.";
+    statusEl.className = "status-msg status-err";
+    statusEl.classList.remove("hidden");
+  }
 };
 
 document.getElementById("btn-stop-cam").onclick = () => {
@@ -142,6 +160,56 @@ document.getElementById("btn-capture").onclick = async () => {
     }
   } catch (e) {
     statusEl.textContent = "✗ Network error.";
+    statusEl.className = "status-msg status-err";
+  }
+};
+
+document.getElementById("btn-upload").onclick = async () => {
+  const fileInput = document.getElementById("face-upload");
+  const statusEl = document.getElementById("upload-status");
+  
+  if (fileInput.files.length === 0) {
+    statusEl.textContent = "Please select at least one image file first.";
+    statusEl.className = "status-msg status-err";
+    statusEl.classList.remove("hidden");
+    return;
+  }
+
+  const formData = new FormData();
+  for (let i = 0; i < fileInput.files.length; i++) {
+    formData.append("images", fileInput.files[i]);
+  }
+
+  statusEl.textContent = "Uploading and processing images... Please wait.";
+  statusEl.className = "status-msg status-info";
+  statusEl.classList.remove("hidden");
+
+  try {
+    const resp = await fetch("/students/{{ student.id }}/upload-faces", {
+      method: "POST",
+      body: formData,
+    });
+    
+    const data = await resp.json();
+    if (data.success) {
+      statusEl.innerHTML = `<strong>✓ Success!</strong><br>${data.message}`;
+      if (data.errors && data.errors.length > 0) {
+        statusEl.innerHTML += `<br><br><small>Some files had issues:<br>${data.errors.join('<br>')}</small>`;
+      }
+      statusEl.className = "status-msg status-ok";
+      fileInput.value = ""; // Clear input
+      
+      // Reload page after a short delay to update count
+      setTimeout(() => location.reload(), 2000);
+    } else {
+      statusEl.innerHTML = `<strong>✗ Upload failed:</strong> ${data.error}`;
+      if (data.details && data.details.length > 0) {
+        statusEl.innerHTML += `<br><small>${data.details.join('<br>')}</small>`;
+      }
+      statusEl.className = "status-msg status-err";
+    }
+  } catch (e) {
+    statusEl.textContent = "✗ Network error during upload.";
     statusEl.className = "status-msg status-err";
   }
 };

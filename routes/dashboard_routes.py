@@ -20,15 +20,21 @@ def index():
 
     # Summary cards
     total_students  = Student.query.filter_by(is_active=True).count()
-    present_today   = AttendanceLog.query.filter(
-        AttendanceLog.date   == today,
+    present_today   = db.session.query(func.count(db.distinct(AttendanceLog.student_id))).join(
+        Student, AttendanceLog.student_id == Student.id
+    ).filter(
+        Student.is_active == True,
+        AttendanceLog.date == today,
         AttendanceLog.status.in_(["present", "late"])
-    ).count()
-    late_today      = AttendanceLog.query.filter(
-        AttendanceLog.date  == today,
+    ).scalar() or 0
+    late_today      = db.session.query(func.count(db.distinct(AttendanceLog.student_id))).join(
+        Student, AttendanceLog.student_id == Student.id
+    ).filter(
+        Student.is_active == True,
+        AttendanceLog.date == today,
         AttendanceLog.status == "late"
-    ).count()
-    absent_today    = total_students - present_today
+    ).scalar() or 0
+    absent_today    = max(0, total_students - present_today)
     total_movements = MovementLog.query.filter(
         func.date(MovementLog.timestamp) == today
     ).count()
@@ -47,10 +53,13 @@ def index():
     weekly = []
     for i in range(6, -1, -1):
         d = today - timedelta(days=i)
-        cnt = AttendanceLog.query.filter(
+        cnt = db.session.query(func.count(db.distinct(AttendanceLog.student_id))).join(
+            Student, AttendanceLog.student_id == Student.id
+        ).filter(
+            Student.is_active == True,
             AttendanceLog.date   == d,
             AttendanceLog.status.in_(["present", "late"])
-        ).count()
+        ).scalar() or 0
         weekly.append({"date": d.strftime("%d %b"), "count": cnt})
 
     # Active cameras
@@ -88,13 +97,16 @@ def live_feed_api():
 def stats_api():
     today = date.today()
     total    = Student.query.filter_by(is_active=True).count()
-    present  = AttendanceLog.query.filter(
+    present  = db.session.query(func.count(db.distinct(AttendanceLog.student_id))).join(
+        Student, AttendanceLog.student_id == Student.id
+    ).filter(
+        Student.is_active == True,
         AttendanceLog.date == today,
         AttendanceLog.status.in_(["present", "late"])
-    ).count()
+    ).scalar() or 0
     return jsonify({
         "total":   total,
         "present": present,
-        "absent":  total - present,
+        "absent":  max(0, total - present),
         "time":    datetime.now().strftime("%H:%M:%S"),
     })

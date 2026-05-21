@@ -101,9 +101,10 @@ def register():
         db.session.commit()
 
         # Generate face embedding from uploaded image
+        embedding_success = False
         if profile_image_path:
             abs_img_path = os.path.join(current_app.root_path, "static", profile_image_path)
-            _generate_embedding(student, abs_img_path)
+            embedding_success = _generate_embedding(student, abs_img_path)
 
         # Rebuild face recognizer active cache instantly so they are recognized by camera immediately
         try:
@@ -113,7 +114,10 @@ def register():
         except Exception as e:
             print(f"[Register] Cache refresh failed: {e}")
 
-        flash(f"Student {full_name} ({rtu_roll_no}) registered successfully!", "success")
+        if profile_image_path and not embedding_success:
+            flash(f"Student {full_name} registered, BUT no clear face was found in the photo! They will not be tracked until you add a valid face.", "warning")
+        else:
+            flash(f"Student {full_name} ({rtu_roll_no}) registered successfully!", "success")
         return redirect(url_for("students.detail", student_id=student.id))
 
     return render_template("students/register.html")
@@ -155,19 +159,26 @@ def edit(student_id):
             os.makedirs(folder, exist_ok=True)
             fpath  = os.path.join(folder, fn)
             file.save(fpath)
-            student.profile_image = os.path.join("images", "students", fn)
+            profile_image_path = os.path.join("images", "students", fn)
+            student.profile_image = profile_image_path
+            
+            # Generate face embedding from the newly uploaded edit image
+            abs_img_path = os.path.join(current_app.root_path, "static", profile_image_path)
+            embedding_success = _generate_embedding(student, abs_img_path)
 
         db.session.commit()
 
         # Rebuild face recognizer active cache instantly in case details changed
         try:
             from app import face_recognizer
-            from flask import current_app
             face_recognizer.load_embeddings_from_db(current_app._get_current_object())
         except Exception:
             pass
 
-        flash(f"Student {student.full_name} updated successfully!", "success")
+        if file and not embedding_success:
+            flash(f"Student {student.full_name} updated, BUT the new photo had no clear face! It was not registered for tracking.", "warning")
+        else:
+            flash(f"Student {student.full_name} updated successfully!", "success")
         return redirect(url_for("students.detail", student_id=student.id))
 
     return render_template("students/edit.html", student=student)
@@ -198,7 +209,12 @@ def add_face(student_id):
     """
     student = Student.query.get_or_404(student_id)
     data = request.get_json()
+    
+    with open("request_log.txt", "a") as f:
+        f.write(f"Received add-face for student {student_id}\n")
+
     if not data or "image" not in data:
+        with open("request_log.txt", "a") as f: f.write("No image data received\n")
         return jsonify({"success": False, "error": "No image data received"}), 400
 
     # Decode base64 image
@@ -210,6 +226,7 @@ def add_face(student_id):
         return jsonify({"success": False, "error": f"Image decode failed: {e}"}), 400
 
     if img is None or img.mean() < 5.0:
+        with open("request_log.txt", "a") as f: f.write(f"Image blank. Mean: {img.mean() if img is not None else 'None'}\n")
         return jsonify({"success": False,
                         "error": "Image is blank or unreadable. Make sure the camera is on and your face is visible."}), 400
 
@@ -224,23 +241,91 @@ def add_face(student_id):
         return jsonify({"success": False, "error": "Failed to save image to disk."}), 500
 
     # Generate embedding using the absolute path
-    ok = _generate_embedding(student, fpath, is_primary=False)
+    try:
+        ok = _generate_embedding(student, fpath, is_primary=False)
+    except Exception as exc:
+        return jsonify({"success": False, "error": f"Exception in embedding: {exc}"}), 500
+
     if not ok:
+        # Check if a log exists
+        err_msg = "No face detected."
+        if os.path.exists("debug_deepface.txt"):
+            with open("debug_deepface.txt", "r") as f:
+                err_msg += f" Details: {f.read()}"
         return jsonify({"success": False,
-                        "error": "No face detected. Please ensure good lighting, face the camera directly, and try again."}), 400
+                        "error": err_msg}), 400
 
     # Rebuild face recognizer active cache instantly so they are recognized by camera immediately
     try:
         from app import face_recognizer
-        from flask import current_app
         face_recognizer.load_embeddings_from_db(current_app._get_current_object())
         print(f"[Webcam Add] Successfully reloaded face_recognizer cache after adding face for {student.rtu_roll_no}.")
     except Exception as e:
         print(f"[Webcam Add] Cache refresh failed: {e}")
 
     count = FaceEmbedding.query.filter_by(student_id=student_id).count()
+    with open("request_log.txt", "a") as f: f.write(f"Success! Total samples: {count}\n")
     return jsonify({"success": True,
                     "message": f"Face sample saved! Total samples: {count}"})
+
+
+# ── Add face from file upload ─────────────────────────────────────────────────
+
+@student_bp.route("/<int:student_id>/upload-faces", methods=["POST"])
+@login_required
+def upload_faces(student_id):
+    student = Student.query.get_or_404(student_id)
+    files = request.files.getlist("images")
+    
+    if not files or all(f.filename == "" for f in files):
+        return jsonify({"success": False, "error": "No files selected."}), 400
+
+    success_count = 0
+    errors = []
+    
+    folder = os.path.join(current_app.root_path, current_app.config["UPLOAD_FOLDER"])
+    os.makedirs(folder, exist_ok=True)
+
+    base_count = FaceEmbedding.query.filter_by(student_id=student_id).count()
+
+    for i, file in enumerate(files):
+        if file and file.filename and _allowed(file.filename):
+            fn = secure_filename(f"{student.rtu_roll_no}_upload_{base_count + i + 1}.jpg")
+            fpath = os.path.join(folder, fn)
+            file.save(fpath)
+            
+            try:
+                ok = _generate_embedding(student, fpath, is_primary=False)
+                if ok:
+                    success_count += 1
+                else:
+                    errors.append(f"No face detected in {file.filename}")
+            except Exception as exc:
+                errors.append(f"Error processing {file.filename}: {exc}")
+        else:
+            if file.filename:
+                errors.append(f"Invalid file type: {file.filename}")
+
+    if success_count > 0:
+        try:
+            from app import face_recognizer
+            face_recognizer.load_embeddings_from_db(current_app._get_current_object())
+        except Exception as e:
+            print(f"[Upload] Cache refresh failed: {e}")
+            
+        total = FaceEmbedding.query.filter_by(student_id=student_id).count()
+        return jsonify({
+            "success": True, 
+            "message": f"Successfully added {success_count} faces. Total: {total}",
+            "errors": errors
+        })
+    else:
+        return jsonify({
+            "success": False,
+            "error": "Failed to add any faces.",
+            "details": errors
+        }), 400
+
 
 
 
@@ -260,7 +345,6 @@ def delete(student_id):
     # Rebuild face recognizer active cache instantly to drop student from camera tracking
     try:
         from app import face_recognizer
-        from flask import current_app
         face_recognizer.load_embeddings_from_db(current_app._get_current_object())
     except Exception as e:
         print(f"[Delete] Cache refresh failed: {e}")
@@ -272,9 +356,8 @@ def delete(student_id):
 # ── Helper ────────────────────────────────────────────────────────────────────
 
 def _generate_embedding(student: Student, image_path: str, is_primary: bool = True) -> bool:
-    """Try to generate and store a face embedding for the student."""
+    """Try to generate and store a face embedding for the student using the active recognizer."""
     try:
-        from deepface import DeepFace
         import cv2
 
         img = cv2.imread(image_path)
@@ -287,57 +370,42 @@ def _generate_embedding(student: Student, image_path: str, is_primary: bool = Tr
             print(f"[Embedding] Image is blank/black, skipping.")
             return False
 
-        # Use DeepFace with enforce_detection=False
-        # If the detector fails to find a face bounding box, it will fallback 
-        # to extracting the embedding from the entire image frame.
         try:
             from app import face_recognizer
-            active_model = face_recognizer.model_name if face_recognizer else "SFace"
-        except Exception:
-            active_model = "SFace"
-
-        try:
-            result = DeepFace.represent(
-                img_path=img, 
-                model_name=active_model, 
-                detector_backend="retinaface",
-                enforce_detection=False
-            )
+            # Use the new ArcFace/InsightFace backend directly
+            embedding = face_recognizer.register_face(img, is_cropped=False)
         except Exception as e:
-            print(f"[Embedding] DeepFace crash: {e}")
+            with open("debug_insightface.txt", "w") as f:
+                import traceback
+                f.write(traceback.format_exc())
+            print(f"[Embedding] Recognizer crash: {e}")
             return False
 
-        if not result:
+        if not embedding:
             return False
-
-        embedding = result[0]["embedding"]
 
         fe = FaceEmbedding(
             student_id = student.id,
             embedding  = json.dumps(embedding),
             image_path = image_path,
-            model_name = active_model,
+            model_name = "ArcFace",
             is_primary = is_primary,
         )
         db.session.add(fe)
         db.session.commit()
 
-        # Update the active AI memory cache instantly without requiring a server reboot
+        # Reload embeddings entirely for Qdrant sync
         try:
             from app import face_recognizer
-            face_recognizer.add_to_cache(
-                student_id=student.id,
-                rtu_roll_no=student.rtu_roll_no,
-                full_name=student.full_name,
-                embedding=embedding
-            )
-            print(f"[Embedding] Successfully added {student.rtu_roll_no} to active memory cache.")
+            face_recognizer.load_embeddings_from_db(current_app._get_current_object())
+            print(f"[Embedding] Successfully synchronized {student.rtu_roll_no} to Qdrant memory.")
         except Exception as cache_e:
-            print(f"[Embedding] Warning: Failed to add to live cache: {cache_e}")
+            print(f"[Embedding] Warning: Failed to sync Qdrant: {cache_e}")
 
         return True
 
     except Exception as e:
         print(f"[Embedding] Error for {student.rtu_roll_no}: {e}")
         return False
+
 
