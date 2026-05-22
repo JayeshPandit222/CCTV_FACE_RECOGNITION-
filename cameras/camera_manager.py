@@ -55,20 +55,7 @@ class CameraStream:
     # ── Public API ────────────────────────────────────────────────────────────
 
     def start(self) -> bool:
-        """Open the capture and start the background reader thread."""
-        src = int(self.source) if str(self.source).isdigit() else self.source
-        self._cap = cv2.VideoCapture(src)
-
-        if not self._cap.isOpened():
-            logger.error(f"[Camera {self.camera_id}] Cannot open source '{self.source}'")
-            return False
-
-        self._cap.set(cv2.CAP_PROP_FRAME_WIDTH,  self.width)
-        self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
-        self._cap.set(cv2.CAP_PROP_FPS,          self.fps)
-        # Reduce buffer to avoid stale frames
-        self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-
+        """Open the capture and start the background reader thread asynchronously."""
         self._running.set()
         self._thread = threading.Thread(
             target=self._reader_loop,
@@ -76,7 +63,7 @@ class CameraStream:
             daemon=True,
         )
         self._thread.start()
-        logger.info(f"[Camera {self.camera_id}] Started (source={self.source})")
+        logger.info(f"[Camera {self.camera_id}] Started thread for (source={self.source})")
         return True
 
     def stop(self):
@@ -110,17 +97,36 @@ class CameraStream:
 
     def _reader_loop(self):
         interval = 1.0 / self.fps
+        src = int(self.source) if str(self.source).isdigit() else self.source
+        
+        # Connect asynchronously so we don't freeze the main app thread
+        self._cap = cv2.VideoCapture(src)
+        if self._cap.isOpened():
+            self._cap.set(cv2.CAP_PROP_FRAME_WIDTH,  self.width)
+            self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+            self._cap.set(cv2.CAP_PROP_FPS,          self.fps)
+            self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            
         while self._running.is_set():
             t0 = time.time()
-            ret, frame = self._cap.read()
+            if self._cap and self._cap.isOpened():
+                ret, frame = self._cap.read()
+            else:
+                ret, frame = False, None
+                
             if not ret:
                 logger.warning(f"[Camera {self.camera_id}] Frame read failed — retrying in 2s")
                 self._drop_count += 1
                 time.sleep(2.0)
                 # Try to reconnect
-                src = int(self.source) if str(self.source).isdigit() else self.source
-                self._cap.release()
+                if self._cap:
+                    self._cap.release()
                 self._cap = cv2.VideoCapture(src)
+                if self._cap.isOpened():
+                    self._cap.set(cv2.CAP_PROP_FRAME_WIDTH,  self.width)
+                    self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+                    self._cap.set(cv2.CAP_PROP_FPS,          self.fps)
+                    self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 continue
 
             with self._lock:
