@@ -55,6 +55,7 @@ class FaceRecognizer:
             # InsightFace requires 'detection' to be in allowed_modules
             self.app = FaceAnalysis(name='buffalo_l', allowed_modules=['detection', 'recognition'])
             self.app.prepare(ctx_id=-1, det_size=(640, 640))
+            self.app.models['detection'].det_thresh = 0.30  # Lower threshold to catch distant/smaller faces
             logger.info("[FaceRecognizer] ArcFace model ready.")
         except ImportError:
             logger.warning("[FaceRecognizer] insightface not installed.")
@@ -103,22 +104,19 @@ class FaceRecognizer:
         logger.info(f"[FaceRecognizer] Loaded {len(points)} vectors into Qdrant for {len(self._db)} students.")
         return len(self._db)
 
-    def register_face(self, face_img: np.ndarray, is_cropped: bool = True) -> Optional[List[float]]:
-        """Compute 512-d ArcFace embedding for a face."""
+    def register_face(self, img: np.ndarray, is_cropped: bool = False) -> Optional[List[float]]:
+        """Extract embedding from a full image for registration."""
         if self.app is None:
             return None
         try:
-            # InsightFace expects full frames, but if we pass a cropped face it will try to detect it first.
-            # If we already pass the aligned face, we can just use the recognition module.
-            faces = self.app.get(face_img)
+            faces = self.app.get(img)
             if faces:
-                # Return the 512-dim embedding of the most prominent face
                 return faces[0].embedding.tolist()
         except Exception as e:
             logger.error(f"[FaceRecognizer] Extraction failed: {e}")
         return None
 
-    def recognize(self, face_img: np.ndarray) -> RecognitionResult:
+    def recognize(self, frame: np.ndarray, matched_face) -> RecognitionResult:
         """Recognize a face using Qdrant vector search."""
         no_match = RecognitionResult(
             recognized=False, student_id=None,
@@ -126,19 +124,32 @@ class FaceRecognizer:
             confidence=0.0, distance=1.0
         )
 
-        if self.qdrant is None or not self._db:
+        if self.qdrant is None or not self._db or self.app is None:
             return no_match
 
-        query_emb = self.register_face(face_img)
-        if query_emb is None:
+        try:
+            from insightface.app.common import Face
+            # Create Face object for InsightFace recognizer
+            face_obj = Face(
+                bbox=np.array([matched_face.x, matched_face.y, matched_face.x + matched_face.w, matched_face.y + matched_face.h]),
+                kps=matched_face.kps
+            )
+            # Run recognition directly on the aligned full frame
+            self.app.models['recognition'].get(frame, face_obj)
+            query_emb = face_obj.normed_embedding.tolist()
+        except Exception as e:
+            logger.error(f"[FaceRecognizer] Recognition extraction failed: {e}")
+            return no_match
+
+        if not query_emb:
             return no_match
 
         # Query Qdrant for top 2 matches
-        search_result = self.qdrant.search(
+        search_result = self.qdrant.query_points(
             collection_name=self.COLLECTION_NAME,
-            query_vector=query_emb,
+            query=query_emb,
             limit=2
-        )
+        ).points
 
         if not search_result:
             return no_match

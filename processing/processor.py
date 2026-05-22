@@ -215,9 +215,11 @@ class AttendanceProcessor:
     def _process_frame(self, camera_id: str, frame: np.ndarray):
         """Detect → Track → Recognise (only once per track) → Log."""
         faces = self.face_detector.detect(frame)
+        print(f"[Debug] Camera {camera_id}: frame shape={frame.shape if frame is not None else None}, detected {len(faces)} faces.")
+        
         
         if camera_id not in self.trackers:
-            self.trackers[camera_id] = CentroidTracker(max_disappeared=30)
+            self.trackers[camera_id] = CentroidTracker(max_disappeared=3)
             self.track_identities[camera_id] = {}
 
         rects = []
@@ -233,6 +235,12 @@ class AttendanceProcessor:
             self._expire_ui_results(camera_id)
             return
 
+        # Clean up stale track identities
+        active_track_ids = set(objects.keys())
+        for tid in list(self.track_identities[camera_id].keys()):
+            if tid not in active_track_ids:
+                del self.track_identities[camera_id][tid]
+
         for track_id, (centroid, bbox) in objects.items():
             matched_face = None
             for rect, fimg in face_img_dict.items():
@@ -240,38 +248,42 @@ class AttendanceProcessor:
                     matched_face = fimg
                     break
                     
-            if matched_face is None:
-                continue
-                
-            # If new track ID, run ArcFace Recognition!
-            if track_id not in self.track_identities[camera_id]:
-                result = self.face_recognizer.recognize(matched_face.face_img)
-                is_valid = result.recognized and result.confidence >= self.confidence_thresh
-                
-                if is_valid:
-                    self.track_identities[camera_id][track_id] = {
-                        "student_id": result.student_id,
-                        "rtu_roll_no": result.rtu_roll_no,
-                        "full_name": result.full_name,
-                        "confidence": result.confidence
-                    }
-                else:
-                    self.track_identities[camera_id][track_id] = {
+            # Fetch or initialize identity for this track
+            ident = self.track_identities[camera_id].get(track_id)
+            
+            # If new track OR previously unrecognized, try to recognize again!
+            if ident is None or ident.get("student_id") is None:
+                if ident is None:
+                    ident = {
                         "student_id": None,
                         "rtu_roll_no": "Unknown",
                         "full_name": "Unknown",
                         "confidence": 0.0
                     }
-            
-            ident = self.track_identities[camera_id][track_id]
-            
-            # UI state update
+                
+                # Try to recognize
+                if matched_face is not None:
+                    try:
+                        result = self.face_recognizer.recognize(frame, matched_face)
+                        is_valid = result.recognized and result.confidence >= self.confidence_thresh
+                        
+                        if is_valid:
+                            ident["student_id"] = result.student_id
+                            ident["rtu_roll_no"] = result.rtu_roll_no
+                            ident["full_name"] = result.full_name
+                            ident["confidence"] = result.confidence
+                    except Exception as e:
+                        pass
+                
+                self.track_identities[camera_id][track_id] = ident
             with self._lock:
                 if camera_id not in self.latest_results or not isinstance(self.latest_results[camera_id], dict):
                     self.latest_results[camera_id] = {}
                     
-                ui_id = ident["student_id"] if ident["student_id"] else -int(time.time()*1000) - track_id
+                # For known students, use student_id. For unknown, use a stable negative track_id.
+                ui_id = ident["student_id"] if ident["student_id"] else -(track_id + 1)
                 
+                # Extract x, y, w, h from tracker bbox [startX, startY, endX, endY]
                 self.latest_results[camera_id][ui_id] = {
                     "student_id":  ident["student_id"],
                     "rtu_roll_no": ident["rtu_roll_no"],
@@ -280,7 +292,7 @@ class AttendanceProcessor:
                     "camera_id":   camera_id,
                     "timestamp":   datetime.now().isoformat(),
                     "_ts":         time.time(),
-                    "box":         [int(matched_face.x), int(matched_face.y), int(matched_face.w), int(matched_face.h)]
+                    "box":         [int(bbox[0]), int(bbox[1]), int(bbox[2]-bbox[0]), int(bbox[3]-bbox[1])]
                 }
 
             if ident["student_id"] is None:
@@ -314,7 +326,7 @@ class AttendanceProcessor:
         with self._lock:
             if camera_id in self.latest_results and isinstance(self.latest_results[camera_id], dict):
                 now_t = time.time()
-                to_delete = [sid for sid, data in self.latest_results[camera_id].items() if now_t - data["_ts"] > 5.0]
+                to_delete = [sid for sid, data in self.latest_results[camera_id].items() if now_t - data["_ts"] > 0.5]
                 for sid in to_delete:
                     del self.latest_results[camera_id][sid]
 

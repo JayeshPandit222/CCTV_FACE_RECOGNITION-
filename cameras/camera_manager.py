@@ -194,9 +194,8 @@ class CameraManager:
             else:
                 # Draw live tracking bounding boxes directly on the stream
                 try:
-                    from app import processor
-                    if processor and camera_id in processor.latest_results:
-                        res = processor.latest_results[camera_id]
+                    if hasattr(self, 'processor') and self.processor and camera_id in self.processor.latest_results:
+                        res = self.processor.latest_results[camera_id]
                         if isinstance(res, dict):
                             for sid, data in res.items():
                                 box = data.get("box")

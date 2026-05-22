@@ -108,8 +108,7 @@ def register():
 
         # Rebuild face recognizer active cache instantly so they are recognized by camera immediately
         try:
-            from app import face_recognizer
-            face_recognizer.load_embeddings_from_db(current_app._get_current_object())
+            current_app.face_recognizer.load_embeddings_from_db(current_app._get_current_object())
             print(f"[Register] Successfully reloaded face_recognizer cache after registering {rtu_roll_no}.")
         except Exception as e:
             print(f"[Register] Cache refresh failed: {e}")
@@ -170,8 +169,7 @@ def edit(student_id):
 
         # Rebuild face recognizer active cache instantly in case details changed
         try:
-            from app import face_recognizer
-            face_recognizer.load_embeddings_from_db(current_app._get_current_object())
+            current_app.face_recognizer.load_embeddings_from_db(current_app._get_current_object())
         except Exception:
             pass
 
@@ -257,8 +255,7 @@ def add_face(student_id):
 
     # Rebuild face recognizer active cache instantly so they are recognized by camera immediately
     try:
-        from app import face_recognizer
-        face_recognizer.load_embeddings_from_db(current_app._get_current_object())
+        current_app.face_recognizer.load_embeddings_from_db(current_app._get_current_object())
         print(f"[Webcam Add] Successfully reloaded face_recognizer cache after adding face for {student.rtu_roll_no}.")
     except Exception as e:
         print(f"[Webcam Add] Cache refresh failed: {e}")
@@ -308,8 +305,7 @@ def upload_faces(student_id):
 
     if success_count > 0:
         try:
-            from app import face_recognizer
-            face_recognizer.load_embeddings_from_db(current_app._get_current_object())
+            current_app.face_recognizer.load_embeddings_from_db(current_app._get_current_object())
         except Exception as e:
             print(f"[Upload] Cache refresh failed: {e}")
             
@@ -344,8 +340,7 @@ def delete(student_id):
 
     # Rebuild face recognizer active cache instantly to drop student from camera tracking
     try:
-        from app import face_recognizer
-        face_recognizer.load_embeddings_from_db(current_app._get_current_object())
+        current_app.face_recognizer.load_embeddings_from_db(current_app._get_current_object())
     except Exception as e:
         print(f"[Delete] Cache refresh failed: {e}")
 
@@ -371,9 +366,8 @@ def _generate_embedding(student: Student, image_path: str, is_primary: bool = Tr
             return False
 
         try:
-            from app import face_recognizer
             # Use the new ArcFace/InsightFace backend directly
-            embedding = face_recognizer.register_face(img, is_cropped=False)
+            embedding = current_app.face_recognizer.register_face(img, is_cropped=False)
         except Exception as e:
             with open("debug_insightface.txt", "w") as f:
                 import traceback
@@ -396,8 +390,7 @@ def _generate_embedding(student: Student, image_path: str, is_primary: bool = Tr
 
         # Reload embeddings entirely for Qdrant sync
         try:
-            from app import face_recognizer
-            face_recognizer.load_embeddings_from_db(current_app._get_current_object())
+            current_app.face_recognizer.load_embeddings_from_db(current_app._get_current_object())
             print(f"[Embedding] Successfully synchronized {student.rtu_roll_no} to Qdrant memory.")
         except Exception as cache_e:
             print(f"[Embedding] Warning: Failed to sync Qdrant: {cache_e}")

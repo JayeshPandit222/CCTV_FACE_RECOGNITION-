@@ -45,6 +45,7 @@ class FaceDetector:
             # 'buffalo_l' includes SCRFD detection
             self.app = FaceAnalysis(name='buffalo_l', allowed_modules=['detection'])
             self.app.prepare(ctx_id=-1, det_size=(640, 640))
+            self.app.models['detection'].det_thresh = 0.30  # Lower threshold to catch distant/smaller faces
         except ImportError:
             logger.error("[FaceDetector] InsightFace not installed. Waiting for dependencies...")
         except Exception as e:
@@ -90,6 +91,8 @@ class FaceDetector:
                 ))
             return detected
         except Exception as e:
+            import traceback
+            print(f"[FaceDetector] Error during detection: {e}\n{traceback.format_exc()}")
             return []
 
     def draw(self, frame: np.ndarray, faces: List[DetectedFace]) -> np.ndarray:

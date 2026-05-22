@@ -49,6 +49,10 @@ def create_app():
 
     # ── Init extensions ───────────────────────────────────────────────────────
     db.init_app(app)
+    
+    # Expose singletons to Flask routes
+    app.face_recognizer = face_recognizer
+    app.camera_manager = camera_manager
 
     login_manager = LoginManager()
     login_manager.init_app(app)
@@ -87,6 +91,7 @@ def create_app():
             face_recognizer=face_recognizer,
             confidence_thresh=0.50
         )
+        camera_manager.processor = processor
         
         # Start all active IP cameras, but skip local webcams (0) to save battery/privacy
         with app.app_context():
